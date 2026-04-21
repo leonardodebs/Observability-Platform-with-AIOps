@@ -1,7 +1,7 @@
 # ObserveIQ - Plataforma de Observabilidade Inteligente
 
 <p align="center">
-  <img src="docs/arch-diagram.png" alt="Arquitetura ObserveIQ" width="800"/>
+  <img src="docs/img/infra_aws_3.png" alt="Arquitetura ObserveIQ" width="800"/>
 </p>
 
 ## Visão Geral
