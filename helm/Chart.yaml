@@ -1,0 +1,15 @@
+apiVersion: v2
+name: observeiq
+description: A production-grade observability platform
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - observability
+  - metrics
+  - logs
+  - alerting
+  - ai
+maintainers:
+  - name: ObserveIQ Team
+    email: team@observeiq.example.com

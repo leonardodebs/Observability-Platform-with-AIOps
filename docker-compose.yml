@@ -1,0 +1,136 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: observeiq-postgres
+    environment:
+      POSTGRES_USER: observeiq
+      POSTGRES_PASSWORD: observeiq_secret
+      POSTGRES_DB: observeiq
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U observeiq"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - observeiq-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: observeiq-redis
+    command: redis-server --appendonly yes --stream-max-entries 10000
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - observeiq-net
+
+  influxdb:
+    image: influxdb:2-alpine
+    container_name: observeiq-influxdb
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: observeiq
+      DOCKER_INFLUXDB_INIT_PASSWORD: observeiq_secret
+      DOCKER_INFLUXDB_INIT_ORG: observeiq
+      DOCKER_INFLUXDB_INIT_BUCKET: metrics
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: observeiq-token-secret
+    ports:
+      - "8086:8086"
+    volumes:
+      - influx_data:/var/lib/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - observeiq-net
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: observeiq-api
+    environment:
+      DATABASE_URL: postgresql://observeiq:observeiq_secret@postgres:5432/observeiq
+      REDIS_URL: redis://:observeiq_secret@redis:6379
+      INFLUX_URL: http://influxdb:8086
+      INFLUX_TOKEN: observeiq-token-secret
+      INFLUX_ORG: observeiq
+      INFLUX_BUCKET: metrics
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      BEDROCK_MODEL_ID: anthropic.claude-3-haiku-20240307-v1-0
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-alerts@observeiq.local}
+      PAGERDUTY_WEBHOOK_URL: ${PAGERDUTY_WEBHOOK_URL:-}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      influxdb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - observeiq-net
+
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    container_name: observeiq-dashboard
+    environment:
+      VITE_API_URL: http://localhost:8000
+      VITE_WS_URL: ws://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+    networks:
+      - observeiq-net
+
+  mock-agent:
+    build:
+      context: ./agent
+      dockerfile: Dockerfile
+    container_name: observeiq-mock-agent
+    environment:
+      API_ENDPOINT: http://api:8000
+      CONFIG_FILE: /app/config.yaml
+    volumes:
+      - ./agent:/app:ro
+    depends_on:
+      - api
+    networks:
+      - observeiq-net
+
+networks:
+  observeiq-net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  influx_data:

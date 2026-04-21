@@ -1,0 +1,160 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com
+
+jobs:
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install -r api/requirements.txt
+          pip install -r agent/requirements.txt
+          pip install pytest pytest-asyncio pytest-cov pytest-mock
+
+      - name: Run linters
+        run: |
+          pip install ruff black isort
+          ruff check api agent
+          black --check api agent
+          isort --check api agent
+
+      - name: Run tests
+        run: |
+          pytest tests/ -v --cov=api --cov=agent --cov-report=xml
+        env:
+          DATABASE_URL: "sqlite+aiosqlite:///:memory:"
+          REDIS_URL: "redis://localhost:6379"
+
+  build:
+    name: Build Docker Images
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build API image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile.api
+          push: false
+          tags: observeiq-api:${{ github.sha }}
+          cache-from: type=registry,ref=observeiq-api:latest
+          cache-to: type=inline
+
+      - name: Build Dashboard image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile.dashboard
+          push: false
+          tags: observeiq-dashboard:${{ github.sha }}
+          cache-from: type=registry,ref=observeiq-dashboard:latest
+          cache-to: type=inline
+
+      - name: Build Agent image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile.agent
+          push: false
+          tags: observeiq-agent:${{ github.sha }}
+          cache-from: type=registry,ref=observeiq-agent:latest
+          cache-to: type=inline
+
+      - name: Save images
+        run: |
+          docker save observeiq-api:${{ github.sha }} observeiq-dashboard:${{ github.sha }} observeiq-agent:${{ github.sha }} > /tmp/images.tar
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-images
+          path: /tmp/images.tar
+
+  deploy-staging:
+    name: Deploy to Staging
+    needs: build
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Download images
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-images
+
+      - name: Load images
+        run: docker load < docker-images.tar
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        uses: aws-actions/ecr-login@v1
+
+      - name: Tag and push images
+        run: |
+          docker tag observeiq-api:${{ github.sha }} ${{ env.ECR_REGISTRY }}/observeiq-api:staging
+          docker tag observeiq-dashboard:${{ github.sha }} ${{ env.ECR_REGISTRY }}/observeiq-dashboard:staging
+          docker tag observeiq-agent:${{ github.sha }} ${{ env.ECR_REGISTRY }}/observeiq-agent:staging
+          docker push ${{ env.ECR_REGISTRY }}/observeiq-api:staging
+          docker push ${{ env.ECR_REGISTRY }}/observeiq-dashboard:staging
+          docker push ${{ env.ECR_REGISTRY }}/observeiq-agent:staging
+
+  deploy-production:
+    name: Deploy to Production
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Download images
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-images
+
+      - name: Load images
+        run: docker load < docker-images.tar
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        uses: aws-actions/ecr-login@v1
+
+      - name: Deploy with CodeDeploy
+        env:
+          TASK_DEFINITION: ${{ secrets.ECS_TASK_DEFINITION }}
+        run: |
+          echo "Deploying to production via ECS Blue/Green..."
+          aws ecs update-service --cluster observeiq-cluster --service observeiq-api --force-new-deployment
+          aws ecs update-service --cluster observeiq-cluster --service observeiq-dashboard --force-new-deployment

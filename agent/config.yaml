@@ -1,0 +1,21 @@
+targets:
+  - name: production-api
+    endpoint: http://api:8000/api/v1/metrics
+    labels:
+      env: production
+      service: api
+      region: us-east-1
+  - name: production-db
+    endpoint: http://api:8000/api/v1/metrics
+    labels:
+      env: production
+      service: database
+      region: us-east-1
+
+interval: 30
+
+batch_size: 10
+
+retry:
+  max_attempts: 3
+  backoff_seconds: 5
