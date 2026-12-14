@@ -8,9 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     procps \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY agent/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY collector.py config.yaml .
+COPY agent/collector.py agent/config.yaml ./
 
 CMD ["python", "collector.py"]
