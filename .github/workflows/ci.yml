@@ -59,6 +59,7 @@ jobs:
           context: .
           file: Dockerfile.api
           push: false
+          load: true
           tags: observeiq-api:${{ github.sha }}
           cache-from: type=registry,ref=observeiq-api:latest
           cache-to: type=inline
@@ -69,6 +70,7 @@ jobs:
           context: .
           file: Dockerfile.dashboard
           push: false
+          load: true
           tags: observeiq-dashboard:${{ github.sha }}
           cache-from: type=registry,ref=observeiq-dashboard:latest
           cache-to: type=inline
@@ -79,6 +81,7 @@ jobs:
           context: .
           file: Dockerfile.agent
           push: false
+          load: true
           tags: observeiq-agent:${{ github.sha }}
           cache-from: type=registry,ref=observeiq-agent:latest
           cache-to: type=inline
