@@ -1,25 +1,26 @@
 from datetime import datetime, timedelta
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_
 
 from api.models import database
 from api.models.schemas import (
-    AlertRuleCreate, AlertRuleResponse, AlertRuleUpdate,
-    AlertResponse, SilenceRuleCreate
+    AlertResponse,
+    AlertRuleCreate,
+    AlertRuleResponse,
+    AlertRuleUpdate,
+    SilenceRuleCreate,
 )
-from api.services.database import get_db
 from api.services import alerting as alerting_service
+from api.services.database import get_db
 
 router = APIRouter()
 
 
 @router.get("/alert-rules", response_model=list[AlertRuleResponse])
 async def get_alert_rules(
-    enabled: Optional[bool] = None,
-    session: AsyncSession = Depends(get_db)
+    enabled: bool | None = None, session: AsyncSession = Depends(get_db)
 ):
     query = select(database.AlertRule)
 
@@ -40,7 +41,7 @@ async def get_alert_rules(
             severity=r.severity,
             labels=r.labels,
             enabled=r.enabled,
-            created_at=r.created_at
+            created_at=r.created_at,
         )
         for r in rules
     ]
@@ -48,8 +49,7 @@ async def get_alert_rules(
 
 @router.post("/alert-rules", response_model=AlertRuleResponse)
 async def create_alert_rule(
-    rule: AlertRuleCreate,
-    session: AsyncSession = Depends(get_db)
+    rule: AlertRuleCreate, session: AsyncSession = Depends(get_db)
 ):
     existing = await session.execute(
         select(database.AlertRule).where(database.AlertRule.name == rule.name)
@@ -64,7 +64,7 @@ async def create_alert_rule(
         threshold=rule.threshold,
         duration=rule.duration,
         severity=rule.severity,
-        labels=rule.labels
+        labels=rule.labels,
     )
 
     session.add(db_rule)
@@ -81,15 +81,13 @@ async def create_alert_rule(
         severity=db_rule.severity,
         labels=db_rule.labels,
         enabled=db_rule.enabled,
-        created_at=db_rule.created_at
+        created_at=db_rule.created_at,
     )
 
 
 @router.patch("/alert-rules/{rule_id}", response_model=AlertRuleResponse)
 async def update_alert_rule(
-    rule_id: int,
-    updates: AlertRuleUpdate,
-    session: AsyncSession = Depends(get_db)
+    rule_id: int, updates: AlertRuleUpdate, session: AsyncSession = Depends(get_db)
 ):
     rule = await session.get(database.AlertRule, rule_id)
     if not rule:
@@ -115,15 +113,12 @@ async def update_alert_rule(
         severity=rule.severity,
         labels=rule.labels,
         enabled=rule.enabled,
-        created_at=rule.created_at
+        created_at=rule.created_at,
     )
 
 
 @router.delete("/alert-rules/{rule_id}")
-async def delete_alert_rule(
-    rule_id: int,
-    session: AsyncSession = Depends(get_db)
-):
+async def delete_alert_rule(rule_id: int, session: AsyncSession = Depends(get_db)):
     rule = await session.get(database.AlertRule, rule_id)
     if not rule:
         raise HTTPException(status_code=404, detail="Alert rule not found")
@@ -136,10 +131,10 @@ async def delete_alert_rule(
 
 @router.get("/alerts", response_model=list[AlertResponse])
 async def get_alerts(
-    status: Optional[str] = None,
+    status: str | None = None,
     limit: int = Query(100, le=1000),
     offset: int = Query(0, ge=0),
-    session: AsyncSession = Depends(get_db)
+    session: AsyncSession = Depends(get_db),
 ):
     query = select(database.Alert)
 
@@ -162,29 +157,28 @@ async def get_alerts(
             message=a.message,
             labels=a.labels,
             fired_at=a.fired_at,
-            resolved_at=a.resolved_at
+            resolved_at=a.resolved_at,
         )
         for a in alerts
     ]
 
 
 @router.post("/alerts/{alert_id}/resolve")
-async def resolve_alert(
-    alert_id: int,
-    session: AsyncSession = Depends(get_db)
-):
+async def resolve_alert(alert_id: int, session: AsyncSession = Depends(get_db)):
     success = await alerting_service.resolve_alert(session, alert_id)
     if not success:
-        raise HTTPException(status_code=404, detail="Alert not found or already resolved")
+        raise HTTPException(
+            status_code=404, detail="Alert not found or already resolved"
+        )
 
     return {"status": "resolved", "alert_id": alert_id}
 
 
 @router.get("/alerts/history")
 async def get_alert_history(
-    service: Optional[str] = None,
+    service: str | None = None,
     days: int = Query(30, le=365),
-    session: AsyncSession = Depends(get_db)
+    session: AsyncSession = Depends(get_db),
 ):
     since = datetime.utcnow() - timedelta(days=days)
 
@@ -204,23 +198,26 @@ async def get_alert_history(
         if alert.resolved_at:
             mttr = (alert.resolved_at - alert.fired_at).total_seconds() / 60
 
-        history.append({
-            "alert_id": alert.id,
-            "rule_name": alert.rule_name,
-            "severity": alert.severity,
-            "message": alert.message,
-            "fired_at": alert.fired_at.isoformat(),
-            "resolved_at": alert.resolved_at.isoformat() if alert.resolved_at else None,
-            "mttr_minutes": round(mttr, 2) if mttr else None
-        })
+        history.append(
+            {
+                "alert_id": alert.id,
+                "rule_name": alert.rule_name,
+                "severity": alert.severity,
+                "message": alert.message,
+                "fired_at": alert.fired_at.isoformat(),
+                "resolved_at": (
+                    alert.resolved_at.isoformat() if alert.resolved_at else None
+                ),
+                "mttr_minutes": round(mttr, 2) if mttr else None,
+            }
+        )
 
     return history
 
 
 @router.post("/silence", response_model=dict)
 async def create_silence_rule(
-    silence: SilenceRuleCreate,
-    session: AsyncSession = Depends(get_db)
+    silence: SilenceRuleCreate, session: AsyncSession = Depends(get_db)
 ):
     expires_at = datetime.utcnow() + timedelta(minutes=silence.duration_minutes)
 
@@ -228,7 +225,7 @@ async def create_silence_rule(
         alert_name=silence.alert_name,
         duration_minutes=silence.duration_minutes,
         reason=silence.reason,
-        expires_at=expires_at
+        expires_at=expires_at,
     )
 
     session.add(rule)

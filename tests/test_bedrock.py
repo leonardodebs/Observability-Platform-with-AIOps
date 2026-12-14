@@ -22,14 +22,14 @@ class TestBedrockService:
     async def test_analyze_log_calls_bedrock_api(self, mock_bedrock_response):
         from api.services.bedrock import bedrock_service
 
-        mock_client = AsyncMock()
+        mock_client = MagicMock()
         mock_response = MagicMock()
         mock_response.read.return_value = json.dumps({
             "content": [{
                 "text": json.dumps(mock_bedrock_response)
             }]
         }).encode()
-        mock_client.invoke_model = AsyncMock(return_value={"body": mock_response})
+        mock_client.invoke_model = MagicMock(return_value={"body": mock_response})
 
         bedrock_service.client = mock_client
         bedrock_service.model_id = "anthropic.claude-3-haiku-20240307-v1-0"

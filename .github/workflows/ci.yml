@@ -5,6 +5,7 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
+  workflow_dispatch:
 
 env:
   AWS_REGION: us-east-1
@@ -30,7 +31,7 @@ jobs:
 
       - name: Run linters
         run: |
-          pip install ruff black isort
+          pip install ruff==0.17.7 black==26.12.0 isort==9.0.2
           ruff check api agent
           black --check api agent
           isort --check api agent
@@ -129,7 +130,8 @@ jobs:
   deploy-production:
     name: Deploy to Production
     needs: build
-    if: github.ref == 'refs/heads/main'
+    # Deploy só manual: as credenciais AWS deste laboratório foram removidas
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     steps:

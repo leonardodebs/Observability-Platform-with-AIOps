@@ -1,11 +1,9 @@
-import json
 import hashlib
 import logging
 from datetime import datetime
-from typing import Optional
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.models import database
 from api.services import bedrock
@@ -19,9 +17,7 @@ class LogIngestionService:
         self.dedup_window_seconds = 300
 
     async def ingest_log(
-        self,
-        session: AsyncSession,
-        log_data: dict
+        self, session: AsyncSession, log_data: dict
     ) -> database.LogEntry:
         timestamp = self._parse_timestamp(log_data.get("timestamp"))
         severity = log_data.get("severity", "INFO")
@@ -39,7 +35,7 @@ class LogIngestionService:
             message=message,
             environment=environment,
             hostname=hostname,
-            metadata=metadata
+            metadata=metadata,
         )
 
         session.add(log_entry)
@@ -47,11 +43,13 @@ class LogIngestionService:
         await session.refresh(log_entry)
 
         if severity in ("ERROR", "CRITICAL"):
-            await self._process_ai_analysis(session, log_entry, message, service, severity)
+            await self._process_ai_analysis(
+                session, log_entry, message, service, severity
+            )
 
         return log_entry
 
-    def _parse_timestamp(self, timestamp_str: Optional[str]) -> datetime:
+    def _parse_timestamp(self, timestamp_str: str | None) -> datetime:
         if not timestamp_str:
             return datetime.utcnow()
 
@@ -68,7 +66,7 @@ class LogIngestionService:
         log_entry: database.LogEntry,
         message: str,
         service: str,
-        severity: str
+        severity: str,
     ) -> None:
         dedup_key = self._generate_dedup_key(service, message)
 
@@ -89,7 +87,7 @@ class LogIngestionService:
                 severity_score=result.severity_score,
                 root_cause=result.root_cause,
                 recommended_action=result.recommended_action,
-                model_version="claude-3-haiku"
+                model_version="claude-3-haiku",
             )
             session.add(insight)
 
@@ -115,13 +113,13 @@ class LogIngestionService:
     async def search_logs(
         self,
         session: AsyncSession,
-        service: Optional[str] = None,
-        severity: Optional[str] = None,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
-        search_query: Optional[str] = None,
+        service: str | None = None,
+        severity: str | None = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
+        search_query: str | None = None,
         limit: int = 100,
-        offset: int = 0
+        offset: int = 0,
     ) -> list[database.LogEntry]:
         query = select(database.LogEntry)
 
@@ -152,13 +150,13 @@ async def ingest_log(session: AsyncSession, log_data: dict) -> database.LogEntry
 
 async def search_logs(
     session: AsyncSession,
-    service: Optional[str] = None,
-    severity: Optional[str] = None,
-    start_time: Optional[datetime] = None,
-    end_time: Optional[datetime] = None,
-    search_query: Optional[str] = None,
+    service: str | None = None,
+    severity: str | None = None,
+    start_time: datetime | None = None,
+    end_time: datetime | None = None,
+    search_query: str | None = None,
     limit: int = 100,
-    offset: int = 0
+    offset: int = 0,
 ) -> list[database.LogEntry]:
     return await log_ingestion_service.search_logs(
         session, service, severity, start_time, end_time, search_query, limit, offset

@@ -1,3 +1,3 @@
-from api.routers import metrics, logs, alerts, insights, health
+from api.routers import alerts, health, insights, logs, metrics
 
-__all__ = ["metrics", "logs", "alerts", "insights", "health"]
+__all__ = ["alerts", "health", "insights", "logs", "metrics"]

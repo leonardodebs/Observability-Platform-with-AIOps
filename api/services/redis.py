@@ -1,7 +1,6 @@
-import os
 import json
 import logging
-from typing import Optional
+import os
 
 import redis.asyncio as redis
 
@@ -10,14 +9,12 @@ logger = logging.getLogger(__name__)
 
 class RedisService:
     def __init__(self):
-        self.client: Optional[redis.Redis] = None
+        self.client: redis.Redis | None = None
         self.stream_name = "logs:ingest"
 
     async def init(self, redis_url: str) -> None:
         self.client = await redis.from_url(
-            redis_url,
-            encoding="utf-8",
-            decode_responses=True
+            redis_url, encoding="utf-8", decode_responses=True
         )
         logger.info("Redis service initialized")
 
@@ -38,7 +35,7 @@ class RedisService:
                 "message": log_data.get("message", ""),
                 "environment": log_data.get("environment", ""),
                 "hostname": log_data.get("hostname", ""),
-                "metadata": json.dumps(log_data.get("metadata", {}))
+                "metadata": json.dumps(log_data.get("metadata", {})),
             }
 
             await self.client.xadd(self.stream_name, message)
@@ -56,19 +53,12 @@ class RedisService:
         except Exception:
             return 0
 
-    async def read_logs(
-        self,
-        count: int = 100,
-        last_id: str = "0"
-    ) -> list[dict]:
+    async def read_logs(self, count: int = 100, last_id: str = "0") -> list[dict]:
         if not self.client:
             return []
 
         try:
-            messages = await self.client.xread(
-                {self.stream_name: last_id},
-                count=count
-            )
+            messages = await self.client.xread({self.stream_name: last_id}, count=count)
 
             logs = []
             for stream, entries in messages:
@@ -103,10 +93,7 @@ async def get_redis() -> redis.Redis:
 
 
 async def init_redis() -> None:
-    redis_url = os.getenv(
-        "REDIS_URL",
-        "redis://:observeiq_secret@localhost:6379"
-    )
+    redis_url = os.getenv("REDIS_URL", "redis://:observeiq_secret@localhost:6379")
     await redis_service.init(redis_url)
 
 

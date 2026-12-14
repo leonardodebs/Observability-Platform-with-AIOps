@@ -1,4 +1,14 @@
-from sqlalchemy import Column, String, Float, Integer, DateTime, Text, Boolean, Index, JSON
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    Index,
+    Integer,
+    String,
+    Text,
+)
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.sql import func
 
@@ -43,9 +53,13 @@ class LogEntry(Base):
     created_at = Column(DateTime, server_default=func.now())
 
     __table_args__ = (
-        Index('idx_logs_search', 'message', postgresql_using='gin',
-             postgresql_ops={'message': 'gin_trgm_ops'}),
-        Index('idx_logs_service_severity', 'service', 'severity'),
+        Index(
+            "idx_logs_search",
+            "message",
+            postgresql_using="gin",
+            postgresql_ops={"message": "gin_trgm_ops"},
+        ),
+        Index("idx_logs_service_severity", "service", "severity"),
     )
 
 
@@ -81,8 +95,8 @@ class Alert(Base):
     created_at = Column(DateTime, server_default=func.now())
 
     __table_args__ = (
-        Index('idx_alerts_status', 'status'),
-        Index('idx_alerts_fired', 'fired_at'),
+        Index("idx_alerts_status", "status"),
+        Index("idx_alerts_fired", "fired_at"),
     )
 
 
@@ -121,6 +135,4 @@ class SLOConfiguration(Base):
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
-    __table_args__ = (
-        Index('idx_slo_service', 'service'),
-    )
+    __table_args__ = (Index("idx_slo_service", "service"),)

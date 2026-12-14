@@ -1,19 +1,17 @@
-import os
 import logging
+import os
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.routers import metrics, logs, alerts, insights, health
-from api.services.database import init_db, close_db
-from api.services.redis import init_redis, close_redis
-from api.services import bedrock, alerting
+from api.routers import alerts, health, insights, logs, metrics
+from api.services import alerting, bedrock
+from api.services.database import close_db, init_db
+from api.services.redis import close_redis, init_redis
 
 logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
 
@@ -27,9 +25,11 @@ async def lifespan(app: FastAPI):
 
     bedrock.init_bedrock(
         region=os.getenv("AWS_REGION", "us-east-1"),
-        model_id=os.getenv("BEDROCK_MODEL_ID", "anthropic.claude-3-haiku-20240307-v1-0"),
+        model_id=os.getenv(
+            "BEDROCK_MODEL_ID", "anthropic.claude-3-haiku-20240307-v1-0"
+        ),
         aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
-        aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY")
+        aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
     )
     await alerting.init_alerting()
 
@@ -47,7 +47,7 @@ app = FastAPI(
     title="ObserveIQ API",
     description="Intelligent Observability Platform API",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -81,7 +81,7 @@ class ConnectionManager:
             try:
                 await connection.send_json(message)
             except Exception:
-                pass
+                logger.debug("Falha ao enviar mensagem pelo WebSocket", exc_info=True)
 
 
 manager = ConnectionManager()

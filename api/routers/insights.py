@@ -1,9 +1,8 @@
 from datetime import datetime, timedelta
-from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
 
 from api.models import database
 from api.models.schemas import AIInsightResponse
@@ -14,9 +13,9 @@ router = APIRouter()
 
 @router.get("/insights", response_model=list[AIInsightResponse])
 async def get_ai_insights(
-    min_severity: Optional[int] = None,
+    min_severity: int | None = None,
     limit: int = Query(50, le=200),
-    session: AsyncSession = Depends(get_db)
+    session: AsyncSession = Depends(get_db),
 ):
     query = select(database.AIInsight).order_by(database.AIInsight.created_at.desc())
 
@@ -35,7 +34,7 @@ async def get_ai_insights(
             severity_score=i.severity_score,
             root_cause=i.root_cause,
             recommended_action=i.recommended_action,
-            created_at=i.created_at
+            created_at=i.created_at,
         )
         for i in insights
     ]
@@ -43,14 +42,14 @@ async def get_ai_insights(
 
 @router.get("/insights/latest")
 async def get_latest_insights(
-    limit: int = Query(10, le=50),
-    session: AsyncSession = Depends(get_db)
+    limit: int = Query(10, le=50), session: AsyncSession = Depends(get_db)
 ):
-    query = select(database.LogEntry).where(
-        database.LogEntry.ai_severity_score.isnot(None)
-    ).order_by(
-        database.LogEntry.ai_analyzed_at.desc()
-    ).limit(limit)
+    query = (
+        select(database.LogEntry)
+        .where(database.LogEntry.ai_severity_score.isnot(None))
+        .order_by(database.LogEntry.ai_analyzed_at.desc())
+        .limit(limit)
+    )
 
     result = await session.execute(query)
     logs = result.scalars().all()
@@ -64,7 +63,9 @@ async def get_latest_insights(
             "ai_severity_score": log.ai_severity_score,
             "ai_root_cause": log.ai_root_cause,
             "ai_recommended_action": log.ai_recommended_action,
-            "analyzed_at": log.ai_analyzed_at.isoformat() if log.ai_analyzed_at else None
+            "analyzed_at": (
+                log.ai_analyzed_at.isoformat() if log.ai_analyzed_at else None
+            ),
         }
         for log in logs
     ]
@@ -72,8 +73,7 @@ async def get_latest_insights(
 
 @router.get("/insights/stats")
 async def get_insight_stats(
-    days: int = Query(7, le=30),
-    session: AsyncSession = Depends(get_db)
+    days: int = Query(7, le=30), session: AsyncSession = Depends(get_db)
 ):
     since = datetime.utcnow() - timedelta(days=days)
 
@@ -83,14 +83,14 @@ async def get_insight_stats(
     result = await session.execute(count_query)
     total = result.scalar()
 
-    avg_query = select(
-        func.avg(database.AIInsight.severity_score)
-    ).where(database.AIInsight.created_at >= since)
+    avg_query = select(func.avg(database.AIInsight.severity_score)).where(
+        database.AIInsight.created_at >= since
+    )
     result = await session.execute(avg_query)
     avg_severity = result.scalar()
 
     return {
         "total_insights": total,
         "avg_severity_score": round(avg_severity or 0, 2),
-        "period_days": days
+        "period_days": days,
     }

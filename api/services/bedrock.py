@@ -1,7 +1,5 @@
 import json
 import logging
-from datetime import datetime
-from typing import Optional
 
 import boto3
 from botocore.exceptions import ClientError
@@ -10,12 +8,7 @@ logger = logging.getLogger(__name__)
 
 
 class BedrockAnalysisResult:
-    def __init__(
-        self,
-        severity_score: int,
-        root_cause: str,
-        recommended_action: str
-    ):
+    def __init__(self, severity_score: int, root_cause: str, recommended_action: str):
         self.severity_score = severity_score
         self.root_cause = root_cause
         self.recommended_action = recommended_action
@@ -31,16 +24,13 @@ class BedrockService:
         self,
         region: str = "us-east-1",
         model_id: str = "anthropic.claude-3-haiku-20240307-v1-0",
-        aws_access_key_id: Optional[str] = None,
-        aws_secret_access_key: Optional[str] = None
+        aws_access_key_id: str | None = None,
+        aws_secret_access_key: str | None = None,
     ) -> None:
         self.region = region
         self.model_id = model_id
 
-        kwargs = {
-            "region_name": region,
-            "service_name": "bedrock-runtime"
-        }
+        kwargs = {"region_name": region, "service_name": "bedrock-runtime"}
 
         if aws_access_key_id and aws_secret_access_key:
             kwargs["aws_access_key_id"] = aws_access_key_id
@@ -72,38 +62,32 @@ Respond ONLY with valid JSON, no other text:
 """
 
     async def analyze_log(
-        self,
-        log_message: str,
-        service: str,
-        severity: str
-    ) -> Optional[BedrockAnalysisResult]:
+        self, log_message: str, service: str, severity: str
+    ) -> BedrockAnalysisResult | None:
         if not self.client:
             logger.warning("Bedrock client not initialized, returning mock result")
             return BedrockAnalysisResult(
                 severity_score=5,
                 root_cause="Unable to analyze - service not configured",
-                recommended_action="Check AWS Bedrock configuration"
+                recommended_action="Check AWS Bedrock configuration",
             )
 
         try:
             prompt = self._build_prompt(log_message, service, severity)
 
-            body = json.dumps({
-                "anthropic_version": "bedrock-2023-05-31",
-                "max_tokens": 500,
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": prompt
-                    }
-                ]
-            })
+            body = json.dumps(
+                {
+                    "anthropic_version": "bedrock-2023-05-31",
+                    "max_tokens": 500,
+                    "messages": [{"role": "user", "content": prompt}],
+                }
+            )
 
             response = self.client.invoke_model(
                 modelId=self.model_id,
                 contentType="application/json",
                 accept="application/json",
-                body=body
+                body=body,
             )
 
             response_body = json.loads(response["body"].read())
@@ -113,7 +97,9 @@ Respond ONLY with valid JSON, no other text:
             return BedrockAnalysisResult(
                 severity_score=int(result.get("severity_score", 5)),
                 root_cause=result.get("root_cause", "Unknown"),
-                recommended_action=result.get("recommended_action", "No action recommended")
+                recommended_action=result.get(
+                    "recommended_action", "No action recommended"
+                ),
             )
 
         except ClientError as e:
@@ -128,17 +114,15 @@ bedrock_service = BedrockService()
 
 
 async def analyze_log(
-    log_message: str,
-    service: str,
-    severity: str
-) -> Optional[BedrockAnalysisResult]:
+    log_message: str, service: str, severity: str
+) -> BedrockAnalysisResult | None:
     return await bedrock_service.analyze_log(log_message, service, severity)
 
 
 def init_bedrock(
     region: str = "us-east-1",
     model_id: str = "anthropic.claude-3-haiku-20240307-v1-0",
-    aws_access_key_id: Optional[str] = None,
-    aws_secret_access_key: Optional[str] = None
+    aws_access_key_id: str | None = None,
+    aws_secret_access_key: str | None = None,
 ) -> None:
     bedrock_service.init(region, model_id, aws_access_key_id, aws_secret_access_key)

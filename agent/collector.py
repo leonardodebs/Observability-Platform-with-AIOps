@@ -1,19 +1,16 @@
-import os
-import sys
-import time
-import json
 import logging
+import os
 import threading
+import time
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
-import yaml
-import requests
 import psutil
+import requests
+import yaml
 
 logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
 
@@ -26,7 +23,7 @@ class MetricsCollector:
         self._lock = threading.Lock()
 
     def load_config(self) -> None:
-        with open(self.config_path, 'r') as f:
+        with open(self.config_path, "r") as f:
             self.config = yaml.safe_load(f)
         logger.info(f"Loaded config from {self.config_path}")
 
@@ -39,16 +36,16 @@ class MetricsCollector:
             "total": mem.total / (1024**3),
             "used": mem.used / (1024**3),
             "free": mem.free / (1024**3),
-            "percent": mem.percent
+            "percent": mem.percent,
         }
 
     def collect_disk(self) -> dict[str, Any]:
-        disk = psutil.disk_usage('/')
+        disk = psutil.disk_usage("/")
         return {
             "total": disk.total / (1024**3),
             "used": disk.used / (1024**3),
             "free": disk.free / (1024**3),
-            "percent": disk.percent
+            "percent": disk.percent,
         }
 
     def collect_network(self) -> dict[str, Any]:
@@ -61,25 +58,23 @@ class MetricsCollector:
             "errin": net.errin,
             "errout": net.errout,
             "dropin": net.dropin,
-            "dropout": net.dropout
+            "dropout": net.dropout,
         }
 
     def collect_all(self) -> dict[str, Any]:
         return {
             "timestamp": datetime.utcnow().isoformat() + "Z",
-            "cpu": {
-                "usage_percent": self.collect_cpu()
-            },
+            "cpu": {"usage_percent": self.collect_cpu()},
             "memory": self.collect_memory(),
             "disk": self.collect_disk(),
-            "network": self.collect_network()
+            "network": self.collect_network(),
         }
 
     def send_metrics(self, metrics: dict[str, Any], target: dict[str, Any]) -> bool:
         payload = {
             "metrics": metrics,
             "labels": target.get("labels", {}),
-            "source": target.get("name", "unknown")
+            "source": target.get("name", "unknown"),
         }
         endpoint = target.get("endpoint")
         if not endpoint:
@@ -91,18 +86,12 @@ class MetricsCollector:
 
         for attempt in range(max_attempts):
             try:
-                response = requests.post(
-                    endpoint,
-                    json=payload,
-                    timeout=10
-                )
+                response = requests.post(endpoint, json=payload, timeout=10)
                 if response.status_code in (200, 201):
                     logger.info(f"Metrics sent successfully to {target.get('name')}")
                     return True
                 else:
-                    logger.warning(
-                        f"Failed to send metrics: {response.status_code}"
-                    )
+                    logger.warning(f"Failed to send metrics: {response.status_code}")
             except requests.RequestException as e:
                 logger.warning(f"Attempt {attempt + 1} failed: {e}")
                 if attempt < max_attempts - 1:
@@ -114,7 +103,6 @@ class MetricsCollector:
     def collect_loop(self) -> None:
         interval = self.config.get("interval", 30)
         targets = self.config.get("targets", [])
-        batch_size = self.config.get("batch_size", 10)
 
         while self.running:
             metrics = self.collect_all()

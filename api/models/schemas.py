@@ -1,6 +1,6 @@
-from pydantic import BaseModel, Field
 from datetime import datetime
-from typing import Optional
+
+from pydantic import BaseModel, Field
 
 
 class MetricsPayload(BaseModel):
@@ -21,30 +21,30 @@ class MetricsResponse(BaseModel):
     id: int
     source: str
     timestamp: datetime
-    cpu_usage: Optional[float] = None
-    labels: Optional[dict] = None
+    cpu_usage: float | None = None
+    labels: dict | None = None
 
 
 class LogSubmit(BaseModel):
-    timestamp: Optional[str] = None
-    source: Optional[str] = None
-    service: Optional[str] = None
+    timestamp: str | None = None
+    source: str | None = None
+    service: str | None = None
     severity: str = Field(..., pattern="^(DEBUG|INFO|WARNING|ERROR|CRITICAL)$")
     message: str
-    environment: Optional[str] = None
-    hostname: Optional[str] = None
-    metadata: Optional[dict] = None
+    environment: str | None = None
+    hostname: str | None = None
+    metadata: dict | None = None
 
 
 class LogResponse(BaseModel):
     id: int
     timestamp: datetime
     source: str
-    service: Optional[str]
+    service: str | None
     severity: str
     message: str
-    environment: Optional[str]
-    ai_severity_score: Optional[int] = None
+    environment: str | None
+    ai_severity_score: int | None = None
 
 
 class AlertRuleCreate(BaseModel):
@@ -54,7 +54,7 @@ class AlertRuleCreate(BaseModel):
     threshold: float
     duration: int
     severity: str
-    labels: Optional[dict] = None
+    labels: dict | None = None
 
 
 class AlertRuleResponse(BaseModel):
@@ -65,15 +65,15 @@ class AlertRuleResponse(BaseModel):
     threshold: float
     duration: int
     severity: str
-    labels: Optional[dict]
+    labels: dict | None
     enabled: bool
     created_at: datetime
 
 
 class AlertRuleUpdate(BaseModel):
-    enabled: Optional[bool] = None
-    threshold: Optional[float] = None
-    duration: Optional[int] = None
+    enabled: bool | None = None
+    threshold: float | None = None
+    duration: int | None = None
 
 
 class AlertResponse(BaseModel):
@@ -83,9 +83,9 @@ class AlertResponse(BaseModel):
     severity: str
     status: str
     message: str
-    labels: Optional[dict]
+    labels: dict | None
     fired_at: datetime
-    resolved_at: Optional[datetime]
+    resolved_at: datetime | None
 
 
 class AIInsightResponse(BaseModel):
@@ -103,8 +103,8 @@ class AlertHistoryResponse(BaseModel):
     severity: str
     message: str
     fired_at: datetime
-    resolved_at: Optional[datetime]
-    mttr_minutes: Optional[float]
+    resolved_at: datetime | None
+    mttr_minutes: float | None
 
 
 class SLOConfigCreate(BaseModel):
@@ -121,13 +121,13 @@ class SLOConfigResponse(BaseModel):
     target_percent: float
     window_days: int
     enabled: bool
-    current_value: Optional[float] = None
+    current_value: float | None = None
 
 
 class SilenceRuleCreate(BaseModel):
     alert_name: str
     duration_minutes: int
-    reason: Optional[str] = None
+    reason: str | None = None
 
 
 class DashboardSummary(BaseModel):

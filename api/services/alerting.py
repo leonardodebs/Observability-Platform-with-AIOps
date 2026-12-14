@@ -1,12 +1,11 @@
-import os
+import asyncio
 import json
 import logging
+import os
 import smtplib
-import asyncio
-from email.mime.text import MIMEText
-from datetime import datetime, timedelta
-from typing import Optional
 from dataclasses import dataclass
+from datetime import datetime
+from email.mime.text import MIMEText
 
 import aiohttp
 import redis.asyncio as redis
@@ -37,17 +36,17 @@ class AlertingService:
         self.smtp_password = None
         self.smtp_from = None
         self.pagerduty_webhook = None
-        self.redis_client: Optional[redis.Redis] = None
+        self.redis_client: redis.Redis | None = None
 
     def init(
         self,
-        slack_webhook: Optional[str] = None,
-        smtp_host: Optional[str] = None,
+        slack_webhook: str | None = None,
+        smtp_host: str | None = None,
         smtp_port: int = 587,
-        smtp_user: Optional[str] = None,
-        smtp_password: Optional[str] = None,
-        smtp_from: Optional[str] = None,
-        pagerduty_webhook: Optional[str] = None
+        smtp_user: str | None = None,
+        smtp_password: str | None = None,
+        smtp_from: str | None = None,
+        pagerduty_webhook: str | None = None,
     ) -> None:
         self.slack_webhook = slack_webhook or os.getenv("SLACK_WEBHOOK_URL")
         self.smtp_host = smtp_host or os.getenv("SMTP_HOST")
@@ -68,46 +67,53 @@ class AlertingService:
                 "critical": "#FF0000",
                 "error": "#FF4400",
                 "warning": "#FFA500",
-                "info": "#008000"
+                "info": "#008000",
             }.get(notification.severity.lower(), "#008000")
 
             payload = {
-                "attachments": [{
-                    "color": color,
-                    "title": f"Alert: {notification.rule_name}",
-                    "text": notification.message,
-                    "fields": [
-                        {"title": "Severity", "value": notification.severity, "short": True},
-                        {"title": "Status", "value": "Firing", "short": True}
-                    ],
-                    "footer": "ObserveIQ",
-                    "ts": int(notification.fired_at.timestamp())
-                }]
+                "attachments": [
+                    {
+                        "color": color,
+                        "title": f"Alert: {notification.rule_name}",
+                        "text": notification.message,
+                        "fields": [
+                            {
+                                "title": "Severity",
+                                "value": notification.severity,
+                                "short": True,
+                            },
+                            {"title": "Status", "value": "Firing", "short": True},
+                        ],
+                        "footer": "ObserveIQ",
+                        "ts": int(notification.fired_at.timestamp()),
+                    }
+                ]
             }
 
-            async with aiohttp.ClientSession() as session:
-                async with session.post(self.slack_webhook, json=payload) as resp:
-                    if resp.status == 200:
-                        logger.info(f"Slack alert sent for {notification.rule_name}")
-                        return True
-                    else:
-                        logger.error(f"Slack alert failed: {resp.status}")
-                        return False
+            async with (
+                aiohttp.ClientSession() as session,
+                session.post(self.slack_webhook, json=payload) as resp,
+            ):
+                if resp.status == 200:
+                    logger.info(f"Slack alert sent for {notification.rule_name}")
+                    return True
+                else:
+                    logger.error(f"Slack alert failed: {resp.status}")
+                    return False
         except Exception as e:
             logger.error(f"Failed to send Slack alert: {e}")
             return False
 
     async def send_email_alert(
-        self,
-        notification: AlertNotification,
-        recipients: list[str]
+        self, notification: AlertNotification, recipients: list[str]
     ) -> bool:
         if not self.smtp_host or not self.smtp_user:
             logger.debug("SMTP not configured")
             return False
 
         try:
-            msg = MIMEText(f"""
+            msg = MIMEText(
+                f"""
 Alert: {notification.rule_name}
 
 Severity: {notification.severity}
@@ -118,9 +124,14 @@ Message:
 
 Labels:
 {json.dumps(notification.labels, indent=2)}
-""", "plain", "utf-8")
+""",
+                "plain",
+                "utf-8",
+            )
 
-            msg["Subject"] = f"[{notification.severity.upper()}] ObserveIQ Alert: {notification.rule_name}"
+            msg["Subject"] = (
+                f"[{notification.severity.upper()}] ObserveIQ Alert: {notification.rule_name}"
+            )
             msg["From"] = self.smtp_from
             msg["To"] = ", ".join(recipients)
 
@@ -135,10 +146,7 @@ Labels:
             logger.error(f"Failed to send email alert: {e}")
             return False
 
-    async def send_pagerduty_alert(
-        self,
-        notification: AlertNotification
-    ) -> bool:
+    async def send_pagerduty_alert(self, notification: AlertNotification) -> bool:
         if not self.pagerduty_webhook:
             logger.debug("PagerDuty webhook not configured")
             return False
@@ -151,29 +159,28 @@ Labels:
                     "summary": f"{notification.rule_name}: {notification.message}",
                     "severity": notification.severity.lower(),
                     "source": "observeiq",
-                    "timestamp": notification.fired_at.isoformat()
-                }
+                    "timestamp": notification.fired_at.isoformat(),
+                },
             }
 
-            async with aiohttp.ClientSession() as session:
-                async with session.post(
-                    "https://events.pagerduty.com/v2/enqueue",
-                    json=payload
-                ) as resp:
-                    if resp.status == 202:
-                        logger.info(f"PagerDuty alert sent for {notification.rule_name}")
-                        return True
-                    else:
-                        logger.error(f"PagerDuty alert failed: {resp.status}")
-                        return False
+            async with (
+                aiohttp.ClientSession() as session,
+                session.post(
+                    "https://events.pagerduty.com/v2/enqueue", json=payload
+                ) as resp,
+            ):
+                if resp.status == 202:
+                    logger.info(f"PagerDuty alert sent for {notification.rule_name}")
+                    return True
+                else:
+                    logger.error(f"PagerDuty alert failed: {resp.status}")
+                    return False
         except Exception as e:
             logger.error(f"Failed to send PagerDuty alert: {e}")
             return False
 
     async def send_alert_notifications(
-        self,
-        notification: AlertNotification,
-        channels: Optional[list[str]] = None
+        self, notification: AlertNotification, channels: list[str] | None = None
     ) -> None:
         channels = channels or ["slack"]
 
@@ -204,31 +211,32 @@ async def send_alert_notifications(
     message: str,
     labels: dict,
     fired_at: datetime,
-    channels: Optional[list[str]] = None
+    channels: list[str] | None = None,
 ) -> None:
     notification = AlertNotification(
         rule_name=rule_name,
         severity=severity,
         message=message,
         labels=labels,
-        fired_at=fired_at
+        fired_at=fired_at,
     )
     await alerting_service.send_alert_notifications(notification, channels)
 
 
 async def evaluate_alert_rule(
-    session: AsyncSession,
-    rule: database.AlertRule,
-    metric: dict
-) -> Optional[AlertResponse]:
+    session: AsyncSession, rule: database.AlertRule, metric: dict
+) -> AlertResponse | None:
     metric_value = metric.get(rule.metric)
     if metric_value is None:
         return None
 
     condition_met = False
-    if rule.condition == "above" and metric_value > rule.threshold:
-        condition_met = True
-    elif rule.condition == "below" and metric_value < rule.threshold:
+    if (
+        rule.condition == "above"
+        and metric_value > rule.threshold
+        or rule.condition == "below"
+        and metric_value < rule.threshold
+    ):
         condition_met = True
 
     if not condition_met:
@@ -236,8 +244,7 @@ async def evaluate_alert_rule(
 
     existing_firing = await session.execute(
         select(database.Alert).where(
-            database.Alert.rule_id == rule.id,
-            database.Alert.status == "firing"
+            database.Alert.rule_id == rule.id, database.Alert.status == "firing"
         )
     )
     if existing_firing.scalar_one_or_none():
@@ -250,18 +257,14 @@ async def evaluate_alert_rule(
         status="firing",
         message=f"{rule.name}: {rule.metric} {rule.condition} {rule.threshold}",
         labels=rule.labels,
-        fired_at=datetime.utcnow()
+        fired_at=datetime.utcnow(),
     )
     session.add(alert)
     await session.commit()
     await session.refresh(alert)
 
     await send_alert_notifications(
-        rule.name,
-        rule.severity,
-        alert.message,
-        rule.labels or {},
-        alert.fired_at
+        rule.name, rule.severity, alert.message, rule.labels or {}, alert.fired_at
     )
 
     return AlertResponse(
@@ -273,7 +276,7 @@ async def evaluate_alert_rule(
         message=alert.message,
         labels=alert.labels,
         fired_at=alert.fired_at,
-        resolved_at=alert.resolved_at
+        resolved_at=alert.resolved_at,
     )
 
 

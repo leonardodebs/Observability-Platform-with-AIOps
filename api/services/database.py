@@ -1,8 +1,8 @@
 import os
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
 
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from api.models import database
@@ -55,7 +55,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 async def init_db() -> None:
     database_url = os.getenv(
         "DATABASE_URL",
-        "postgresql+asyncpg://observeiq:observeiq_secret@localhost:5432/observeiq"
+        "postgresql+asyncpg://observeiq:observeiq_secret@localhost:5432/observeiq",
     )
     db_manager.init(database_url)
     await db_manager.create_tables()

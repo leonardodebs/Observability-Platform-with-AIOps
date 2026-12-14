@@ -1,21 +1,21 @@
 from api.models.database import (
-    Base,
-    Metric,
-    LogEntry,
-    AlertRule,
-    Alert,
-    SilenceRule,
     AIInsight,
-    SLOConfiguration
+    Alert,
+    AlertRule,
+    Base,
+    LogEntry,
+    Metric,
+    SilenceRule,
+    SLOConfiguration,
 )
 
 __all__ = [
-    "Base",
-    "Metric",
-    "LogEntry",
-    "AlertRule",
-    "Alert",
-    "SilenceRule",
     "AIInsight",
-    "SLOConfiguration"
+    "Alert",
+    "AlertRule",
+    "Base",
+    "LogEntry",
+    "Metric",
+    "SLOConfiguration",
+    "SilenceRule",
 ]
